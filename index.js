@@ -99,7 +99,7 @@ io.on("connection", (socket) => {
 });
 
 app.get('/', (req, res) => {
-    res.send('Server running');
+    res.send('Hello world! , i am borhan');
 });
 
 server.listen(5000, () => {
