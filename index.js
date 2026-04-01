@@ -14,6 +14,7 @@ const io = new Server(server, {
     cors: { origin: "*" }
 });
 
+// 🔥 In-memory store (learning purpose)
 const activeRooms = {};
 
 io.on("connection", (socket) => {
@@ -22,15 +23,26 @@ io.on("connection", (socket) => {
     // ✅ CREATE ROOM
     socket.on('create-room', ({ roomId, topic, time }) => {
         try {
-            activeRooms[roomId] = { topic, users: [], time };
+            if (activeRooms[roomId]) {
+                socket.emit('error', 'Room already exists');
+                return;
+            }
+
+            activeRooms[roomId] = {
+                topic,
+                time,
+                users: []
+            };
+
             socket.emit('success', 'Meet created successfully');
+
         } catch (error) {
             socket.emit('error', 'Meet cannot be created');
         }
     });
 
     // ✅ JOIN ROOM
-    socket.on('join-room', ({ roomId, userId, userName }) => {
+    socket.on('join-room', ({ roomId, userName }) => {
         try {
             if (!activeRooms[roomId]) {
                 socket.emit('error', 'Room does not exist');
@@ -39,14 +51,24 @@ io.on("connection", (socket) => {
 
             socket.join(roomId);
 
-            // ✅ push user
-            activeRooms[roomId].users.push({
-                userId: socket.id,
-                userName
-            });
+            const users = activeRooms[roomId].users;
 
-            // ✅ send existing users (IMPORTANT FIX)
-            socket.emit("existing-users", activeRooms[roomId].users);
+            // ✅ prevent duplicate user
+            const alreadyExists = users.find(u => u.userId === socket.id);
+
+            if (!alreadyExists) {
+                users.push({
+                    userId: socket.id,
+                    userName
+                });
+            }
+
+            // ✅ send ONLY other users
+            const otherUsers = users.filter(
+                user => user.userId !== socket.id
+            );
+
+            socket.emit("existing-users", otherUsers);
 
             socket.emit('success', `Joined ${roomId}`);
 
@@ -61,7 +83,8 @@ io.on("connection", (socket) => {
         }
     });
 
-    // SIGNALING
+    // ================= SIGNALING =================
+
     socket.on("send-offer", ({ offer, to }) => {
         io.to(to).emit("receive-offer", {
             offer,
@@ -83,24 +106,38 @@ io.on("connection", (socket) => {
         });
     });
 
-    // ✅ DISCONNECT FIX
+    // ================= DISCONNECT =================
+
     socket.on("disconnect", () => {
         console.log("User disconnected:", socket.id);
 
         for (const roomId in activeRooms) {
-            activeRooms[roomId].users =
-                activeRooms[roomId].users.filter(
-                    user => user.userId !== socket.id
-                );
+            const room = activeRooms[roomId];
 
+            // ✅ remove user
+            room.users = room.users.filter(
+                user => user.userId !== socket.id
+            );
+
+            // ✅ notify others
             socket.to(roomId).emit("user-left", socket.id);
+
+            // ✅ delete empty room (important)
+            if (room.users.length === 0) {
+                delete activeRooms[roomId];
+                console.log(`Room ${roomId} deleted`);
+            }
         }
     });
 });
 
+// ================= ROUTE =================
+
 app.get('/', (req, res) => {
-    res.send('Hello world! , i am borhan');
+    res.send('Hello world! , I am Borhan 🚀');
 });
+
+// ================= SERVER =================
 
 server.listen(5000, () => {
     console.log(`Server running on port 5000`);
