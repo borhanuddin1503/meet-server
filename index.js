@@ -35,47 +35,43 @@ io.on("connection", (socket) => {
             };
 
             socket.emit('success', 'Meet created successfully');
+            console.log(`Room ${roomId} created with topic "${topic}" and time "${time}"`);
 
         } catch (error) {
             socket.emit('error', 'Meet cannot be created');
         }
     });
 
-    // ✅ JOIN ROOM
-    socket.on('join-room', ({ roomId, userName }) => {
-        try {
-            if (!activeRooms[roomId]) {
-                socket.emit('error', 'Room does not exist');
-                return;
-            }
 
+    // active rooms
+    const activeRoomsList = [];
+
+    // ✅ JOIN ROOM
+    socket.on('join-room', ({ roomId, userEmail }) => {
+        try {
+            console.log(`User ${userEmail} is trying to join room ${roomId}`);
             socket.join(roomId);
 
-            const users = activeRooms[roomId].users;
-
-            // ✅ prevent duplicate user
-            const alreadyExists = users.find(u => u.userId === socket.id);
-
-            if (!alreadyExists) {
-                users.push({
-                    userId: socket.id,
-                    userName
-                });
+            // push room to active rooms
+            if (!activeRooms[roomId]) {
+                activeRoomsList.push({ roomId, users: [{ userId: socket.id, userEmail }] });
             }
 
-            // ✅ send ONLY other users
-            const otherUsers = users.filter(
-                user => user.userId !== socket.id
-            );
 
-            socket.emit("existing-users", otherUsers);
+            // push user to room
+            if (activeRooms[roomId]) {
+                activeRooms[roomId].users.push({ userId: socket.id, userEmail });
+            }
 
-            socket.emit('success', `Joined ${roomId}`);
+            console.log(activeRoomsList);
+            console.log(io.sockets.adapter.rooms.get(roomId).size)
+
+            socket.emit('joined-room', { roomId });
 
             // ✅ notify others
-            socket.to(roomId).emit('user-joined', {
+            socket.broadcast.to(roomId).emit('user-joined', {
                 userId: socket.id,
-                userName
+                userEmail
             });
 
         } catch (error) {
